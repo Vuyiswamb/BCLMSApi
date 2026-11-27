@@ -2,17 +2,20 @@ using System.Security.Cryptography;
 using System.Net;
 using BCLMSApi.Data;
 using BCLMSApi.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BCLMSApi.Services;
 
-public class AuthService(IAuthRepository authRepository, IConfiguration configuration, IEmailService emailService, IUserTokenService userTokenService, Datalayer datalayer) : IAuthService
+public class AuthService(IAuthRepository authRepository, IConfiguration configuration, IEmailService emailService, IUserTokenService userTokenService, Datalayer datalayer, IMemoryCache cache) : IAuthService
 {
     private const int PasswordHashBytes = 32;
     private const int PasswordSaltBytes = 16;
     private const int PasswordIterations = 210000;
     private const int ResetTokenHoursToLive = 2;
+    private const int TwoFactorMinutesToLive = 5;
+    private const int TwoFactorMaxAttempts = 5;
 
-    public async Task<LoginResponse?> LoginAsync(LoginRequest request)
+    public async Task<LoginStartResponse?> LoginAsync(LoginRequest request)
     {
         var user = await authRepository.GetUserForLoginAsync(request.Username ?? string.Empty);
         if (user is null
@@ -22,19 +25,98 @@ public class AuthService(IAuthRepository authRepository, IConfiguration configur
             return null;
         }
 
-        await authRepository.UpdateLastLoginAsync(user.UserId);
-
-        return new LoginResponse
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var challengeId = CreateUrlSafeToken(24);
+        var emailAddress = string.IsNullOrWhiteSpace(user.EmailAddress) ? user.Username : user.EmailAddress;
+        if (string.IsNullOrWhiteSpace(emailAddress) || emailAddress.IndexOf('@') <= 0)
         {
-            Username = user.Username,
-            DisplayName = user.DisplayName,
-            Groups = user.Groups,
-            IsSuperUser = user.Groups.Contains("Super User"),
-            HasAllRegions = user.Groups.Contains("Super User") || user.HasAllRegions,
-            Regions = user.Regions,
-            Token = userTokenService.CreateToken(user)
-        };
+            throw new InvalidOperationException("Your account does not have a valid email address for two-factor authentication.");
+        }
+
+        cache.Set(challengeId, new TwoFactorChallenge(user.Username, HashResetToken(code), 0), TimeSpan.FromMinutes(TwoFactorMinutesToLive));
+        try
+        {
+            await emailService.SendEmailOffice365Async(
+                emailAddress,
+                "BCLMS verification code",
+                BuildTwoFactorEmailBody(user.DisplayName, code),
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["bclms-header"] = "bclms-header.png",
+                    ["bclms-shield"] = "bclms-shield.png",
+                    ["bclms-timer"] = "bclms-timer.png",
+                    ["bclms-skyline"] = "bclms-skyline.png"
+                });
+        }
+        catch
+        {
+            // Do not leave a usable challenge behind when delivery failed.
+            cache.Remove(challengeId);
+            throw;
+        }
+
+        return new LoginStartResponse { RequiresTwoFactor = true, ChallengeId = challengeId, MaskedEmail = MaskEmail(emailAddress) };
     }
+
+    public async Task<LoginResponse?> VerifyTwoFactorAsync(VerifyTwoFactorRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ChallengeId) || string.IsNullOrWhiteSpace(request.Code) || !cache.TryGetValue<TwoFactorChallenge>(request.ChallengeId, out var challenge) || challenge is null)
+            return null;
+        if (challenge.Attempts >= TwoFactorMaxAttempts) { cache.Remove(request.ChallengeId); return null; }
+        challenge = challenge with { Attempts = challenge.Attempts + 1 };
+        cache.Set(request.ChallengeId, challenge, TimeSpan.FromMinutes(TwoFactorMinutesToLive));
+        if (!CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(challenge.CodeHash), Convert.FromBase64String(HashResetToken(request.Code.Trim())))) return null;
+        cache.Remove(request.ChallengeId);
+        var user = await authRepository.GetUserForLoginAsync(challenge.Username);
+        if (user is null || !user.IsActive) return null;
+        await authRepository.UpdateLastLoginAsync(user.UserId);
+        return CreateLoginResponse(user);
+    }
+
+    private LoginResponse CreateLoginResponse(SystemUser user) => new()
+    {
+        Username = user.Username, DisplayName = user.DisplayName, Groups = user.Groups,
+        IsSuperUser = user.Groups.Contains("Super User"), HasAllRegions = user.Groups.Contains("Super User") || user.HasAllRegions,
+        Regions = user.Regions, Token = userTokenService.CreateToken(user)
+    };
+
+    private static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        return at <= 1 ? $"***{email[at..]}" : $"{email[0]}***{email[at..]}";
+    }
+
+    private string BuildTwoFactorEmailBody(string displayName, string code)
+    {
+        var encodedDisplayName = WebUtility.HtmlEncode(displayName);
+        var digitCells = string.Join("", code.Select(digit => $"<span style='display:inline-block;width:52px;height:62px;margin:0 4px;border:1px solid #b9dfc8;border-radius:10px;background:#ffffff;color:#075c24;font-size:38px;line-height:62px;font-weight:800;text-align:center;box-shadow:0 2px 5px rgba(0,80,35,.12);'>{digit}</span>"));
+
+        return $@"
+<!DOCTYPE html>
+<html lang='en'>
+<head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><title>BCLMS Verification Code</title></head>
+<body style='margin:0;background:#eef3f5;font-family:Arial,Helvetica,sans-serif;color:#102033;'>
+  <div style='max-width:760px;margin:24px auto;background:#ffffff;border:1px solid #d8e2e8;border-radius:18px;overflow:hidden;'>
+    <img src='cid:bclms-header' alt='City of Tshwane BCLMS' width='760' style='display:block;width:100%;height:auto;' />
+    <div style='padding:28px 34px 34px;text-align:center;'>
+      <img src='cid:bclms-shield' alt='' width='74' height='74' style='display:block;margin:0 auto 14px;' />
+      <h1 style='margin:0 0 22px;color:#102033;font-size:34px;line-height:1.2;'>Your BCLMS Verification Code</h1>
+      <p style='margin:0 0 14px;text-align:left;font-size:20px;font-weight:700;'>Hello {encodedDisplayName},</p>
+      <p style='margin:0;text-align:left;font-size:18px;line-height:1.5;'>Use the verification code below to continue signing in to BCLMS.</p>
+      <div style='margin:26px 0;padding:22px 10px;background:#eaf8ef;border-radius:18px;text-align:center;white-space:nowrap;'>{digitCells}</div>
+      <div style='display:inline-flex;align-items:center;gap:14px;margin:8px auto 26px;padding:15px 30px;background:#eff9e8;border-radius:999px;color:#075c24;text-align:left;'>
+        <img src='cid:bclms-timer' alt='' width='54' height='54' style='display:block;' />
+        <span style='font-size:18px;line-height:1.25;'>This code expires in<br /><strong style='font-size:25px;'>{TwoFactorMinutesToLive} minutes</strong></span>
+      </div>
+      <p style='margin:0;text-align:left;font-size:16px;line-height:1.5;color:#26384a;'>If you did not try to sign in, please ignore this email or contact support.</p>
+    </div>
+    <img src='cid:bclms-skyline' alt='Tshwane skyline' width='760' style='display:block;width:100%;height:auto;' />
+  </div>
+</body>
+</html>";
+    }
+
+    private sealed record TwoFactorChallenge(string Username, string CodeHash, int Attempts);
 
     public async Task<PasswordResetRequestResponse> RequestPasswordResetAsync(PasswordResetRequest request, string? ipAddress)
     {

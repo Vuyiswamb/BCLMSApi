@@ -4,7 +4,8 @@ namespace BCLMSApi.Services;
 
 public interface IAuthService
 {
-    Task<LoginResponse?> LoginAsync(LoginRequest request);
+    Task<LoginStartResponse?> LoginAsync(LoginRequest request);
+    Task<LoginResponse?> VerifyTwoFactorAsync(VerifyTwoFactorRequest request);
 
     Task<PasswordResetRequestResponse> RequestPasswordResetAsync(PasswordResetRequest request, string? ipAddress);
 

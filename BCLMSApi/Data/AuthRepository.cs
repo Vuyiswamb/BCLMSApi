@@ -25,6 +25,9 @@ public class AuthRepository(Datalayer datalayer) : IAuthRepository
                 UserId = reader.GetInt32(reader.GetOrdinal("UserId")),
                 Username = reader.GetString(reader.GetOrdinal("Username")),
                 DisplayName = reader.GetString(reader.GetOrdinal("DisplayName")),
+                EmailAddress = HasColumn(reader, "EmailAddress") && !reader.IsDBNull(reader.GetOrdinal("EmailAddress"))
+                    ? reader.GetString(reader.GetOrdinal("EmailAddress"))
+                    : null,
                 PasswordHash = reader.GetString(reader.GetOrdinal("PasswordHash")),
                 PasswordSalt = reader.GetString(reader.GetOrdinal("PasswordSalt")),
                 PasswordIterations = reader.GetInt32(reader.GetOrdinal("PasswordIterations")),

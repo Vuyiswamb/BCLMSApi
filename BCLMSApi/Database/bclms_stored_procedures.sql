@@ -12,6 +12,7 @@ BEGIN
         users.UserId,
         users.Username,
         users.DisplayName,
+        users.EmailAddress,
         users.PasswordHash,
         users.PasswordSalt,
         users.PasswordIterations,

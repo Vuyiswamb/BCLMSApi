@@ -53,7 +53,7 @@ public class AuthController(IAuthService authService, AuthDiagnosticsRepository 
     }
 
     [HttpPost("login")]
-    public async Task<ActionResult<LoginResponse>> Login(LoginRequest request)
+    public async Task<ActionResult<LoginStartResponse>> Login(LoginRequest request)
     {
         var username = request.Username?.Trim();
 
@@ -88,6 +88,28 @@ public class AuthController(IAuthService authService, AuthDiagnosticsRepository 
         {
            logger.LogError(error, "Unexpected error while signing in user {Username}.", username);
            return LoginFailure(error);
+        }
+    }
+
+    [HttpPost("verify-2fa")]
+    public async Task<ActionResult<LoginResponse>> VerifyTwoFactor(VerifyTwoFactorRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ChallengeId) || !System.Text.RegularExpressions.Regex.IsMatch(request.Code ?? string.Empty, "^\\d{6}$"))
+        {
+            return BadRequest(new { message = "Enter the six-digit verification code." });
+        }
+
+        try
+        {
+            var response = await authService.VerifyTwoFactorAsync(request);
+            return response is null
+                ? Unauthorized(new { message = "The verification code is invalid or expired." })
+                : Ok(response);
+        }
+        catch (Exception error)
+        {
+            logger.LogError(error, "Unexpected error while verifying two-factor code.");
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Unable to verify the code right now. Please try again." });
         }
     }
 

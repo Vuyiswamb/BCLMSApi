@@ -8,6 +8,8 @@ public class SystemUser
 
     public string DisplayName { get; set; } = string.Empty;
 
+    public string? EmailAddress { get; set; }
+
     public string PasswordHash { get; set; } = string.Empty;
 
     public string PasswordSalt { get; set; } = string.Empty;

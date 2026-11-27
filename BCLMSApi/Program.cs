@@ -18,6 +18,7 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = MultipartRequestBytes;
 });
 builder.Services.AddControllers();
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<Datalayer>();
 builder.Services.AddScoped<InvoiceRepository>();
 builder.Services.AddHttpClient<BankMePaymentService>(client => client.Timeout = TimeSpan.FromSeconds(30));
@@ -25,6 +26,7 @@ builder.Services.AddScoped<InvoiceItemRepository>();
 builder.Services.AddScoped<ApplicationLookupRepository>();
 builder.Services.AddScoped<EventPremiseRepository>();
 builder.Services.AddScoped<DashboardRepository>();
+builder.Services.AddScoped<CustomerAdministrationRepository>();
 builder.Services.AddScoped<AuthDiagnosticsRepository>();
 builder.Services.AddScoped<StallsRepository>();
 builder.Services.AddScoped<PermitVerificationRepository>();
