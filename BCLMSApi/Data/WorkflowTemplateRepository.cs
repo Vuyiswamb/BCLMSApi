@@ -99,6 +99,21 @@ public sealed class WorkflowTemplateRepository(Datalayer datalayer)
         SequenceNumber = reader.GetInt32(reader.GetOrdinal("SequenceNumber")),
         InitialStatus = reader.GetString(reader.GetOrdinal("InitialStatus")),
         IsRequired = reader.GetBoolean(reader.GetOrdinal("IsRequired")),
-        RequiresSignature = reader.GetBoolean(reader.GetOrdinal("RequiresSignature"))
+        RequiresSignature = HasColumn(reader, "RequiresSignature")
+            && !reader.IsDBNull(reader.GetOrdinal("RequiresSignature"))
+            && reader.GetBoolean(reader.GetOrdinal("RequiresSignature"))
     };
+
+    private static bool HasColumn(SqlDataReader reader, string columnName)
+    {
+        for (var index = 0; index < reader.FieldCount; index++)
+        {
+            if (string.Equals(reader.GetName(index), columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

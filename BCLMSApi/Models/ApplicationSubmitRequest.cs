@@ -18,6 +18,8 @@ public class ApplicationSubmitRequest
 
     public string LicenceType { get; set; } = string.Empty;
 
+    public string? EventName { get; set; }
+
     public bool? IsSpecialEvent { get; set; }
 
     public DateTime? EventStartDate { get; set; }

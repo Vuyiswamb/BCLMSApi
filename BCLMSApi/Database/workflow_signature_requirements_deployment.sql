@@ -30,3 +30,31 @@ EXEC sys.sp_executesql N'
     WHERE LOWER(LTRIM(RTRIM(StepName))) IN (''admin approval'', ''admin approval of payment'', ''functional head approval'', ''director approval'');';
 
 COMMIT TRANSACTION;
+
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_WorkflowTemplates_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        templates.WorkflowTemplateId,
+        templates.ApplicationType,
+        templates.TemplateName,
+        templates.IsActive,
+        steps.WorkflowTemplateStepId,
+        steps.StepName,
+        groups.GroupName AS AssignedGroupName,
+        steps.SequenceNumber,
+        steps.InitialStatus,
+        steps.IsRequired,
+        steps.RequiresSignature
+    FROM dbo.WorkflowTemplates templates
+    LEFT JOIN dbo.WorkflowTemplateSteps steps
+        ON steps.WorkflowTemplateId = templates.WorkflowTemplateId
+    LEFT JOIN dbo.Groups groups
+        ON groups.GroupId = steps.AssignedGroupId
+    ORDER BY templates.ApplicationType, steps.SequenceNumber;
+END;
+GO

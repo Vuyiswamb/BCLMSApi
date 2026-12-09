@@ -12,6 +12,8 @@ public class InternalApplicationSummaryResponse
 
     public string LicenceType { get; set; } = string.Empty;
 
+    public string? EventName { get; set; }
+
     public DateTime? EventStartDate { get; set; }
 
     public DateTime? EventEndDate { get; set; }

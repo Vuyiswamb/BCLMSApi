@@ -234,6 +234,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
                     ApplicantName = reader.GetString(reader.GetOrdinal("ApplicantName")),
                     BusinessName = reader.GetString(reader.GetOrdinal("BusinessName")),
                     LicenceType = reader.GetString(reader.GetOrdinal("LicenceType")),
+                    EventName = HasColumn(reader, "EventName") && !reader.IsDBNull(reader.GetOrdinal("EventName")) ? reader.GetString(reader.GetOrdinal("EventName")) : null,
                     EventStartDate = HasColumn(reader, "EventStartDate") && !reader.IsDBNull(reader.GetOrdinal("EventStartDate")) ? reader.GetDateTime(reader.GetOrdinal("EventStartDate")) : null,
                     EventEndDate = HasColumn(reader, "EventEndDate") && !reader.IsDBNull(reader.GetOrdinal("EventEndDate")) ? reader.GetDateTime(reader.GetOrdinal("EventEndDate")) : null,
                     FoodVendingDetails = HasColumn(reader, "FoodVendingDetailsJson") && !reader.IsDBNull(reader.GetOrdinal("FoodVendingDetailsJson")) ? System.Text.Json.JsonSerializer.Deserialize<FoodVendingDetails>(reader.GetString(reader.GetOrdinal("FoodVendingDetailsJson"))) : null,
@@ -289,6 +290,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
                 BusinessName = reader.GetString(reader.GetOrdinal("BusinessName")),
                 RegistrationNumber = reader.IsDBNull(reader.GetOrdinal("RegistrationNumber")) ? null : reader.GetString(reader.GetOrdinal("RegistrationNumber")),
                 LicenceType = reader.GetString(reader.GetOrdinal("LicenceType")),
+                EventName = HasColumn(reader, "EventName") && !reader.IsDBNull(reader.GetOrdinal("EventName")) ? reader.GetString(reader.GetOrdinal("EventName")) : null,
                 EventStartDate = HasColumn(reader, "EventStartDate") && !reader.IsDBNull(reader.GetOrdinal("EventStartDate")) ? reader.GetDateTime(reader.GetOrdinal("EventStartDate")) : null,
                 EventEndDate = HasColumn(reader, "EventEndDate") && !reader.IsDBNull(reader.GetOrdinal("EventEndDate")) ? reader.GetDateTime(reader.GetOrdinal("EventEndDate")) : null,
                 FoodVendingDetails = HasColumn(reader, "FoodVendingDetailsJson") && !reader.IsDBNull(reader.GetOrdinal("FoodVendingDetailsJson")) ? System.Text.Json.JsonSerializer.Deserialize<FoodVendingDetails>(reader.GetString(reader.GetOrdinal("FoodVendingDetailsJson"))) : null,
@@ -672,6 +674,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
             command.Parameters.AddWithValue("@BusinessName", request.BusinessName.Trim());
             command.Parameters.AddWithValue("@RegistrationNumber", string.IsNullOrWhiteSpace(request.RegistrationNumber) ? DBNull.Value : request.RegistrationNumber.Trim());
             command.Parameters.AddWithValue("@LicenceType", licenceType);
+            command.Parameters.AddWithValue("@EventName", string.IsNullOrWhiteSpace(request.EventName) ? DBNull.Value : request.EventName.Trim());
             command.Parameters.AddWithValue("@EventStartDate", (object?)request.EventStartDate?.Date ?? DBNull.Value);
             command.Parameters.AddWithValue("@EventEndDate", (object?)request.EventEndDate?.Date ?? DBNull.Value);
             command.Parameters.AddWithValue("@FoodVendingDetailsJson", request.FoodVendingDetails is null ? DBNull.Value : System.Text.Json.JsonSerializer.Serialize(request.FoodVendingDetails));
@@ -753,6 +756,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
         {
             await using var command = datalayer.CreateStoredProcedureCommand("dbo.usp_Applications_ResubmitRejectedForCustomer");
             command.Parameters.AddWithValue("@AreaCategory", (object?)request.AreaCategory ?? DBNull.Value);
+            command.Parameters.AddWithValue("@EventName", string.IsNullOrWhiteSpace(request.EventName) ? DBNull.Value : request.EventName.Trim());
             command.Parameters.AddWithValue("@ApplicationId", applicationId);
             command.Parameters.AddWithValue("@UserId", userId);
             command.Parameters.AddWithValue("@ApplicantName", request.ApplicantName.Trim());
@@ -1140,6 +1144,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
             IdNumber = reader.GetString(reader.GetOrdinal("IdOrPassportNumber")),
             BusinessName = reader.GetString(reader.GetOrdinal("BusinessName")),
             LicenceType = reader.GetString(reader.GetOrdinal("LicenceType")),
+            EventName = HasColumn(reader, "EventName") && !reader.IsDBNull(reader.GetOrdinal("EventName")) ? reader.GetString(reader.GetOrdinal("EventName")) : null,
             EventStartDate = HasColumn(reader, "EventStartDate") && !reader.IsDBNull(reader.GetOrdinal("EventStartDate")) ? reader.GetDateTime(reader.GetOrdinal("EventStartDate")) : null,
             EventEndDate = HasColumn(reader, "EventEndDate") && !reader.IsDBNull(reader.GetOrdinal("EventEndDate")) ? reader.GetDateTime(reader.GetOrdinal("EventEndDate")) : null,
             FoodVendingDetails = HasColumn(reader, "FoodVendingDetailsJson") && !reader.IsDBNull(reader.GetOrdinal("FoodVendingDetailsJson")) ? System.Text.Json.JsonSerializer.Deserialize<FoodVendingDetails>(reader.GetString(reader.GetOrdinal("FoodVendingDetailsJson"))) : null,

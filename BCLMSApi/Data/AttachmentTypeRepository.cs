@@ -7,16 +7,35 @@ public sealed class AttachmentTypeRepository(Datalayer data)
     public async Task<List<AttachmentTypeResponse>> GetAsync(bool activeOnly)
     {
         await using var command = data.CreateTextCommand($"""
-            SELECT a.AttachmentTypeId, a.TypeName, a.Description, a.IsRequired,
-                   a.MaxFileSizeBytes, a.AllowedExtension, a.AllowedContentType, a.IsActive,
-                   STRING_AGG(CASE WHEN m.ApplicationType IS NULL THEN NULL ELSE m.ApplicationType END, '|') AS LicenceTypes
-            FROM dbo.AttachmentTypes a
-            LEFT JOIN dbo.AttachmentTypeApplicationTypes m ON m.AttachmentTypeId = a.AttachmentTypeId
-            WHERE {(activeOnly ? "a.IsActive = 1 AND" : string.Empty)}
-                  a.TypeName <> 'Proof of payment'
-            GROUP BY a.AttachmentTypeId, a.TypeName, a.Description, a.IsRequired,
-                     a.MaxFileSizeBytes, a.AllowedExtension, a.AllowedContentType, a.IsActive
-            ORDER BY a.TypeName;
+            DECLARE @sql nvarchar(max);
+
+            IF OBJECT_ID(N'dbo.AttachmentTypeApplicationTypes', N'U') IS NULL
+            BEGIN
+                SET @sql = N'
+                    SELECT a.AttachmentTypeId, a.TypeName, a.Description, a.IsRequired,
+                           a.MaxFileSizeBytes, a.AllowedExtension, a.AllowedContentType, a.IsActive,
+                           CAST(NULL AS nvarchar(max)) AS LicenceTypes
+                    FROM dbo.AttachmentTypes a
+                    WHERE {(activeOnly ? "a.IsActive = 1 AND" : string.Empty)}
+                          a.TypeName <> ''Proof of payment''
+                    ORDER BY a.TypeName;';
+            END
+            ELSE
+            BEGIN
+                SET @sql = N'
+                    SELECT a.AttachmentTypeId, a.TypeName, a.Description, a.IsRequired,
+                           a.MaxFileSizeBytes, a.AllowedExtension, a.AllowedContentType, a.IsActive,
+                           STRING_AGG(CASE WHEN m.ApplicationType IS NULL THEN NULL ELSE m.ApplicationType END, ''|'') AS LicenceTypes
+                    FROM dbo.AttachmentTypes a
+                    LEFT JOIN dbo.AttachmentTypeApplicationTypes m ON m.AttachmentTypeId = a.AttachmentTypeId
+                    WHERE {(activeOnly ? "a.IsActive = 1 AND" : string.Empty)}
+                          a.TypeName <> ''Proof of payment''
+                    GROUP BY a.AttachmentTypeId, a.TypeName, a.Description, a.IsRequired,
+                             a.MaxFileSizeBytes, a.AllowedExtension, a.AllowedContentType, a.IsActive
+                    ORDER BY a.TypeName;';
+            END;
+
+            EXEC sys.sp_executesql @sql;
             """);
         await command.Connection!.OpenAsync();
         await using var reader = await command.ExecuteReaderAsync();
