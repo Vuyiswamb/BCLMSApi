@@ -42,7 +42,7 @@ GO
 
 CREATE OR ALTER PROCEDURE dbo.usp_BankMePaymentAttempts_Complete
     @GroupReference NVARCHAR(100),
-    @PaymentUuid NVARCHAR(100),
+    @PaymentUuid NVARCHAR(100) = NULL,
     @PaymentStatus NVARCHAR(30),
     @GatewayAmount DECIMAL(18,2) = NULL
 AS
@@ -53,7 +53,8 @@ BEGIN
     FROM dbo.BankMePaymentAttempts WHERE GroupReference = @GroupReference;
     IF @ApplicationId IS NULL RETURN;
 
-    IF @PaymentStatus IN ('Paid', 'Success', 'Successful', 'Confirmed', 'Complete', 'Completed')
+    -- BankME's only successful final status is PAID. All other values remain non-paid.
+    IF UPPER(LTRIM(RTRIM(@PaymentStatus))) = 'PAID'
     BEGIN
         SELECT @InvoiceAmount = SUM(l.Amount), @Reference = MAX(i.PaymentReference)
         FROM dbo.ApplicationInvoiceLines l JOIN dbo.ApplicationInvoices i ON i.ApplicationInvoiceId = l.ApplicationInvoiceId

@@ -30,7 +30,15 @@ public class InvoicesController(InvoiceRepository repository, IUserTokenService 
     }
     [HttpGet("{applicationId:int}")]
     public async Task<ActionResult> Get(int applicationId)
-    { var user=tokens.GetValidTokenPayload(Request.Headers.Authorization); if(user is null)return Unauthorized(); if(user.IsCustomer && await applications.GetInternalApplicationDetailAsync(applicationId,user) is null)return NotFound(); var invoice=await repository.GetAsync(applicationId); return invoice is null ? Ok(new {paymentReference="",glAccountNumber="",paymentStatus="Unavailable",lines=Array.Empty<object>()}) : Ok(invoice); }
+    {
+        var user = tokens.GetValidTokenPayload(Request.Headers.Authorization);
+
+        if (user is null) return Unauthorized();
+        if (user.IsCustomer && await applications.GetInternalApplicationDetailAsync(applicationId, user) is null) return NotFound();
+        var invoice = await repository.GetAsync(applicationId);
+        return invoice is null ? Ok(new { paymentReference = "", glAccountNumber = "", paymentStatus = "Unavailable", lines = Array.Empty<object>() }) : Ok(invoice);
+
+    }
 
     [HttpPost("{applicationId:int}/bankme-token")]
     public async Task<ActionResult<BankMeTokenResponse>> CreateBankMeToken(int applicationId, CancellationToken cancellationToken)
@@ -50,13 +58,14 @@ public class InvoicesController(InvoiceRepository repository, IUserTokenService 
     [IgnoreAntiforgeryToken]
     public async Task<ActionResult> BankMeWebhook(CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(Request.Body);
-        var rawBody = await reader.ReadToEndAsync(cancellationToken);
+        await using var bodyStream = new MemoryStream();
+        await Request.Body.CopyToAsync(bodyStream, cancellationToken);
+        var rawBody = bodyStream.ToArray();
         if (!bankMe.IsValidWebhook(rawBody, Request.Headers["X-Webhook-Signature"].FirstOrDefault())) return Unauthorized();
         BankMeWebhookPayload? payload;
         try { payload = JsonSerializer.Deserialize<BankMeWebhookPayload>(rawBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
         catch (JsonException) { return BadRequest(); }
-        if (payload is null || string.IsNullOrWhiteSpace(payload.GroupReference) || string.IsNullOrWhiteSpace(payload.PaymentUuid) || string.IsNullOrWhiteSpace(payload.Status)) return BadRequest();
+        if (payload is null || string.IsNullOrWhiteSpace(payload.GroupReference) || string.IsNullOrWhiteSpace(payload.Status)) return BadRequest();
         await bankMe.CompleteWebhookAsync(payload.GroupReference, payload.PaymentUuid, payload.Status, payload.TotalAmount);
         return Ok();
     }
@@ -65,7 +74,7 @@ public class InvoicesController(InvoiceRepository repository, IUserTokenService 
     { if (tokens.GetValidTokenPayload(Request.Headers.Authorization) is null) return Unauthorized(); return Ok(await repository.GetTransactionsAsync(applicationId)); }
     [HttpPost("{applicationId:int}/confirm-payment")]
     public async Task<ActionResult> Confirm(int applicationId)
-    { var user=tokens.GetValidTokenPayload(Request.Headers.Authorization); if(user is null||user.IsCustomer)return Forbid(); return await repository.ConfirmAsync(applicationId,user.UserId)?Ok():NotFound(); }
+    { var user = tokens.GetValidTokenPayload(Request.Headers.Authorization); if (user is null || user.IsCustomer) return Forbid(); return await repository.ConfirmAsync(applicationId, user.UserId) ? Ok() : NotFound(); }
 }
 public class InvoiceRequest{public int ApplicationId{get;set;}public string PaymentReference{get;set;}="";public string GlAccountNumber{get;set;}="";public List<InvoiceLineRequest> Lines{get;set;}=[];}
 public class InvoiceLineRequest{public string ItemCode{get;set;}="";public string Description{get;set;}="";public decimal Amount{get;set;}}

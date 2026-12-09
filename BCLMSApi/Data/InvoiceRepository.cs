@@ -31,11 +31,11 @@ public class InvoiceRepository(Datalayer datalayer)
         await command.ExecuteNonQueryAsync();
     }
 
-    public async Task CompleteBankMeAttemptAsync(string groupReference, string paymentUuid, string status, decimal? gatewayAmount)
+    public async Task CompleteBankMeAttemptAsync(string groupReference, string? paymentUuid, string status, decimal? gatewayAmount)
     {
         await using var command = datalayer.CreateStoredProcedureCommand("dbo.usp_BankMePaymentAttempts_Complete");
         command.Parameters.AddWithValue("@GroupReference", groupReference);
-        command.Parameters.AddWithValue("@PaymentUuid", paymentUuid);
+        command.Parameters.AddWithValue("@PaymentUuid", (object?)paymentUuid ?? DBNull.Value);
         command.Parameters.AddWithValue("@PaymentStatus", status);
         command.Parameters.AddWithValue("@GatewayAmount", (object?)gatewayAmount ?? DBNull.Value);
         await command.Connection!.OpenAsync();
