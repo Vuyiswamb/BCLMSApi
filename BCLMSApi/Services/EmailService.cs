@@ -7,6 +7,8 @@ namespace BCLMSApi.Services;
 
 public class EmailService(ISystemSettingsService systemSettings, IWebHostEnvironment environment) : IEmailService
 {
+    private const int SmtpTimeoutMilliseconds = 30000;
+
     public async Task SendEmailOffice365Async(string to, string subject, string body, IReadOnlyDictionary<string, string>? inlineImages = null)
     {
         var settings = await systemSettings.GetEmailSettingsAsync();
@@ -23,7 +25,7 @@ public class EmailService(ISystemSettingsService systemSettings, IWebHostEnviron
             EnableSsl = true,
             UseDefaultCredentials = false,
             Credentials = new NetworkCredential(settings.Username, settings.Password),
-            Timeout = 60000,
+            Timeout = SmtpTimeoutMilliseconds,
         };
         using var mailMessage = new MailMessage
         {

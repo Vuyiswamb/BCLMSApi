@@ -4,6 +4,8 @@ public class InternalApplicationSummaryResponse
 {
     public int ApplicationId { get; set; }
 
+    public int? BusinessId { get; set; }
+
     public string TrackingNumber { get; set; } = string.Empty;
 
     public string ApplicantName { get; set; } = string.Empty;
@@ -60,8 +62,6 @@ public class PaymentReminderResponse
 
 public class InternalApplicationDetailResponse : InternalApplicationSummaryResponse
 {
-    public int? BusinessId { get; set; }
-
     public string IdOrPassportNumber { get; set; } = string.Empty;
 
     public string EmailAddress { get; set; } = string.Empty;

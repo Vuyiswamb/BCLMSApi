@@ -12,7 +12,7 @@ namespace BCLMSApi.Controllers;
 [Route("api/AssistedIntake")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AssistedIntakeController(AssistedIntakeRepository intakeRepository, IAuthService auth, IFormalBusinessService applications,
-    IUserTokenService tokens) : ControllerBase
+    WorkshopRepository workshopRepository, IUserTokenService tokens) : ControllerBase
 {
     public static bool CanAssist(UserTokenPayload? user) => user is not null && !user.IsCustomer &&
         user.Groups.Any(group => new[] { "Super User", "Admin Officer", "Office Support" }.Contains(group, StringComparer.OrdinalIgnoreCase));
@@ -49,6 +49,7 @@ public class AssistedIntakeController(AssistedIntakeRepository intakeRepository,
         catch (KeyNotFoundException error) { return NotFound(new { message = error.Message }); }
         catch (ArgumentException error) { return BadRequest(new { message = error.Message }); }
         catch (InvalidOperationException error) { return Conflict(new { message = error.Message }); }
+        catch (WorkshopRepositoryException error) when (error.Number is 51001 or 51002 or 51003) { return BadRequest(new { message = error.Message }); }
     }
 
     [HttpGet]
@@ -162,6 +163,30 @@ public class AssistedIntakeController(AssistedIntakeRepository intakeRepository,
         return new { message = "Workshop attendance recorded." };
     });
 
+    [HttpPost("{intakeId:int}/workshop-request")]
+    public Task<IActionResult> RequestWorkshop(int intakeId, AssistedWorkshopRequest request) => Execute(async () => {
+        var staff = Staff();
+        var intake = await Read(intakeId, staff);
+        if (intake.ApplicationId.HasValue) throw new ArgumentException("This intake already has an application.");
+        var business = await LinkedBusiness(intake, staff);
+
+        if (string.IsNullOrWhiteSpace(request.RequestedLicenceType))
+            throw new ArgumentException("Select the non-Formal licence type for the workshop request.");
+        if (request.RequestedLicenceType.Contains("Formal Business", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Workshop training is only required for non-Formal application types.");
+        if (request.WorkshopMode is not ("Online" or "Physical"))
+            throw new ArgumentException("Choose Online or Physical workshop attendance.");
+
+        var requestId = await workshopRepository.CreateAsync(new WorkshopAttendanceRequestCreateRequest {
+            BusinessId = business.BusinessId,
+            RequestedLicenceType = request.RequestedLicenceType.Trim(),
+            WorkshopMode = request.WorkshopMode,
+            Notes = request.Notes
+        }, intake.CustomerUserId);
+        return await workshopRepository.GetByIdAsync(requestId)
+            ?? throw new InvalidOperationException("Workshop request was created but could not be loaded.");
+    });
+
     [HttpGet("{intakeId:int}/has-application")]
     public Task<IActionResult> HasApplication(int intakeId) => Execute(async () => {
         var staff = Staff();
@@ -243,4 +268,9 @@ public class AssistedBusinessRequest {
     public int? BusinessId { get; set; }
     [Required] public CustomerBusinessSaveRequest Business { get; set; } = new();
 }
-public class AssistedWorkshopRequest { public bool AttendanceConfirmed { get; set; } }
+public class AssistedWorkshopRequest {
+    public bool AttendanceConfirmed { get; set; }
+    public string RequestedLicenceType { get; set; } = string.Empty;
+    public string WorkshopMode { get; set; } = "Physical";
+    public string? Notes { get; set; }
+}

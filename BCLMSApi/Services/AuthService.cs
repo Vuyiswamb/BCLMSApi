@@ -6,7 +6,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace BCLMSApi.Services;
 
-public class AuthService(IAuthRepository authRepository, IConfiguration configuration, IEmailService emailService, IUserTokenService userTokenService, Datalayer datalayer, IMemoryCache cache) : IAuthService
+public class AuthService(IAuthRepository authRepository, IConfiguration configuration, IEmailService emailService, IEmailDeliveryQueue emailDeliveryQueue, IUserTokenService userTokenService, Datalayer datalayer, IMemoryCache cache, ILogger<AuthService> logger) : IAuthService
 {
     private const int PasswordHashBytes = 32;
     private const int PasswordSaltBytes = 16;
@@ -34,25 +34,23 @@ public class AuthService(IAuthRepository authRepository, IConfiguration configur
         }
 
         cache.Set(challengeId, new TwoFactorChallenge(user.Username, HashResetToken(code), 0), TimeSpan.FromMinutes(TwoFactorMinutesToLive));
-        try
+        var queued = emailDeliveryQueue.TryQueue(new QueuedEmail(
+            emailAddress,
+            "BCLMS verification code",
+            BuildTwoFactorEmailBody(user.DisplayName, code),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["bclms-header"] = "bclms-header.png",
+                ["bclms-shield"] = "bclms-shield.png",
+                ["bclms-timer"] = "bclms-timer.png",
+                ["bclms-skyline"] = "bclms-skyline.png"
+            },
+            HighPriority: true));
+        if (!queued)
         {
-            await emailService.SendEmailOffice365Async(
-                emailAddress,
-                "BCLMS verification code",
-                BuildTwoFactorEmailBody(user.DisplayName, code),
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["bclms-header"] = "bclms-header.png",
-                    ["bclms-shield"] = "bclms-shield.png",
-                    ["bclms-timer"] = "bclms-timer.png",
-                    ["bclms-skyline"] = "bclms-skyline.png"
-                });
-        }
-        catch
-        {
-            // Do not leave a usable challenge behind when delivery failed.
             cache.Remove(challengeId);
-            throw;
+            logger.LogError("Unable to queue the two-factor email for user {Username}.", user.Username);
+            throw new InvalidOperationException("The verification email could not be queued. Please try again shortly.");
         }
 
         return new LoginStartResponse { RequiresTwoFactor = true, ChallengeId = challengeId, MaskedEmail = MaskEmail(emailAddress) };

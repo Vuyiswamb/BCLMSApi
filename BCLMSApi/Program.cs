@@ -19,6 +19,9 @@ builder.Services.Configure<FormOptions>(options =>
 });
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<ExternalHomeAffairsAuthenticator>();
+builder.Services.AddSingleton<IEmailDeliveryQueue, EmailDeliveryQueue>();
+builder.Services.AddHostedService(serviceProvider => (EmailDeliveryQueue)serviceProvider.GetRequiredService<IEmailDeliveryQueue>());
 builder.Services.AddScoped<Datalayer>();
 builder.Services.AddScoped<InvoiceRepository>();
 builder.Services.AddHttpClient<BankMePaymentService>(client => client.Timeout = TimeSpan.FromSeconds(30));

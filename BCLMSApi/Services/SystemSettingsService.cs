@@ -2,11 +2,14 @@ using System.Security.Cryptography;
 using System.Text;
 using BCLMSApi.Data;
 using BCLMSApi.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BCLMSApi.Services;
 
-public class SystemSettingsService(Datalayer datalayer, IConfiguration configuration) : ISystemSettingsService
+public class SystemSettingsService(Datalayer datalayer, IConfiguration configuration, IMemoryCache cache) : ISystemSettingsService
 {
+    private const string EmailSettingsCacheKey = "bclms:email-settings";
+    private static readonly TimeSpan EmailSettingsCacheDuration = TimeSpan.FromMinutes(2);
     private const string EmailHostKey = "Email.Office365.Host";
     private const string EmailPortKey = "Email.Office365.Port";
     private const string EmailFromAddressKey = "Email.Office365.FromAddress";
@@ -20,12 +23,15 @@ public class SystemSettingsService(Datalayer datalayer, IConfiguration configura
 
     public async Task<EmailSettingsResponse> GetEmailSettingsAsync()
     {
+        if (cache.TryGetValue<EmailSettingsResponse>(EmailSettingsCacheKey, out var cached) && cached is not null)
+            return cached;
+
         var host = await GetSettingAsync(EmailHostKey) ?? configuration["Email:Office365:Host"] ?? "smtp.office365.com";
         var port = await GetSettingAsync(EmailPortKey) ?? configuration["Email:Office365:Port"] ?? "587";
         var fromAddress = await GetSettingAsync(EmailFromAddressKey) ?? configuration["Email:Office365:FromAddress"] ?? "BCR@TSHWANE.GOV.ZA";
         var username = await GetSettingAsync(EmailUsernameKey) ?? configuration["Email:Office365:Username"] ?? fromAddress;
         var password = await GetEmailPasswordAsync();
-        return new EmailSettingsResponse
+        var settings = new EmailSettingsResponse
         {
             Host = host,
             Port = port,
@@ -35,6 +41,8 @@ public class SystemSettingsService(Datalayer datalayer, IConfiguration configura
             PasswordMask = string.IsNullOrWhiteSpace(password) ? "Not configured" : "********",
             Password = password ?? string.Empty
         };
+        cache.Set(EmailSettingsCacheKey, settings, EmailSettingsCacheDuration);
+        return settings;
     }
 
     public async Task<EmailSettingsResponse> UpdateEmailSettingsAsync(EmailSettingsUpdateRequest request)
@@ -49,6 +57,7 @@ public class SystemSettingsService(Datalayer datalayer, IConfiguration configura
             await SaveSettingAsync(EmailPasswordKey, Protect(request.Password.Trim()), isSecret: true);
         }
 
+        cache.Remove(EmailSettingsCacheKey);
         return await GetEmailSettingsAsync();
     }
 

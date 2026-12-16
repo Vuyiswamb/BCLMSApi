@@ -230,6 +230,7 @@ public class FormalBusinessRepository(Datalayer datalayer) : IFormalBusinessRepo
                 applications.Add(new InternalApplicationSummaryResponse
                 {
                     ApplicationId = reader.GetInt32(reader.GetOrdinal("ApplicationId")),
+                    BusinessId = HasColumn(reader, "BusinessId") && !reader.IsDBNull(reader.GetOrdinal("BusinessId")) ? reader.GetInt32(reader.GetOrdinal("BusinessId")) : null,
                     TrackingNumber = reader.GetString(reader.GetOrdinal("TrackingNumber")),
                     ApplicantName = reader.GetString(reader.GetOrdinal("ApplicantName")),
                     BusinessName = reader.GetString(reader.GetOrdinal("BusinessName")),

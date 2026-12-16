@@ -34,11 +34,33 @@ public class InvoicesController(InvoiceRepository repository, IUserTokenService 
         var user = tokens.GetValidTokenPayload(Request.Headers.Authorization);
 
         if (user is null) return Unauthorized();
-        if (user.IsCustomer && await applications.GetInternalApplicationDetailAsync(applicationId, user) is null) return NotFound();
+        var application = await applications.GetInternalApplicationDetailAsync(applicationId, user);
+        if (application is null) return NotFound();
         var invoice = await repository.GetAsync(applicationId);
+
+        // Assisted applications used to skip invoice creation. Backfill an
+        // outstanding invoice for completed applications so the owner can pay
+        // without requiring an official to recreate the invoice manually.
+        if (invoice is null && IsPaymentEligible(application.Status) && application.ApplicationFee is > 0)
+        {
+            const string glAccountNumber = "000000000081171206861";
+            var line = new InvoiceLineRequest
+            {
+                ItemCode = application.LicenceType,
+                Description = "Application fee",
+                Amount = application.ApplicationFee.Value,
+            };
+            await repository.SaveAsync(applicationId, application.TrackingNumber, glAccountNumber, JsonSerializer.Serialize(new[] { line }));
+            invoice = await repository.GetAsync(applicationId);
+        }
+
         return invoice is null ? Ok(new { paymentReference = "", glAccountNumber = "", paymentStatus = "Unavailable", lines = Array.Empty<object>() }) : Ok(invoice);
 
     }
+
+    private static bool IsPaymentEligible(string? status) =>
+        status is not null && new[] { "approved", "completed", "complete", "licence issued" }
+            .Contains(status.Trim(), StringComparer.OrdinalIgnoreCase);
 
     [HttpPost("{applicationId:int}/bankme-token")]
     public async Task<ActionResult<BankMeTokenResponse>> CreateBankMeToken(int applicationId, CancellationToken cancellationToken)
