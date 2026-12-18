@@ -7,8 +7,32 @@ namespace BCLMSApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SettingsController(ISystemSettingsService settingsService, IUserTokenService userTokenService, BankMePaymentService bankMe, InvoiceRepository invoices, IFormalBusinessService applications) : ControllerBase
+public class SettingsController(ISystemSettingsService settingsService, IUserTokenService userTokenService, BankMePaymentService bankMe, InvoiceRepository invoices, IFormalBusinessService applications, ExternalSystemClientService externalSystems) : ControllerBase
 {
+    [HttpGet("external-systems")]
+    public async Task<ActionResult<IReadOnlyList<ExternalSystemClientResponse>>> GetExternalSystems()
+    {
+        if (!userTokenService.IsSuperUserToken(Request.Headers.Authorization)) return Forbid();
+        return Ok(await externalSystems.ListAsync());
+    }
+
+    [HttpPost("external-systems")]
+    public async Task<ActionResult<ExternalSystemClientCreatedResponse>> CreateExternalSystem(ExternalSystemClientCreateRequest request)
+    {
+        var user = userTokenService.GetValidTokenPayload(Request.Headers.Authorization);
+        if (user is null || !user.IsSuperUser) return Forbid();
+        try { return Ok(await externalSystems.CreateAsync(request, user.UserId, user.DisplayName)); }
+        catch (ArgumentException error) { return BadRequest(new { message = error.Message }); }
+        catch (InvalidOperationException error) { return Conflict(new { message = error.Message }); }
+    }
+
+    [HttpPut("external-systems/{id:int}/active")]
+    public async Task<ActionResult<ExternalSystemClientResponse>> SetExternalSystemActive(int id, [FromBody] ExternalSystemClientActiveRequest request)
+    {
+        if (!userTokenService.IsSuperUserToken(Request.Headers.Authorization)) return Forbid();
+        var result = await externalSystems.SetActiveAsync(id, request.IsActive);
+        return result is null ? NotFound() : Ok(result);
+    }
     [HttpGet("bankme-diagnostics")]
     public ActionResult<BankMeDiagnostics> GetBankMeDiagnostics()
     {
@@ -75,3 +99,4 @@ public class SettingsController(ISystemSettingsService settingsService, IUserTok
 }
 
 public sealed class BankMeDiagnosticsTestRequest { public int ApplicationId { get; set; } }
+public sealed class ExternalSystemClientActiveRequest { public bool IsActive { get; set; } }

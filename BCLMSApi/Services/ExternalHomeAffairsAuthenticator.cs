@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BCLMSApi.Services;
 
-public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuration, ILogger<ExternalHomeAffairsAuthenticator> logger)
+public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuration, ILogger<ExternalHomeAffairsAuthenticator> logger, IServiceScopeFactory scopeFactory)
 {
     private const string ClientIdHeader = "X-Bclms-Client-Id";
     private const string TimestampHeader = "X-Bclms-Timestamp";
@@ -15,19 +15,22 @@ public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuratio
     private readonly ConcurrentDictionary<string, long> usedNonces = new(StringComparer.Ordinal);
     private readonly object nonceLock = new();
 
-    public bool TryAuthenticate(HttpRequest request)
+    public async Task<ExternalSystemClientCredentials?> AuthenticateAsync(HttpRequest request)
     {
         var clientId = request.Headers[ClientIdHeader].FirstOrDefault();
         var timestampText = request.Headers[TimestampHeader].FirstOrDefault();
         var nonce = request.Headers[NonceHeader].FirstOrDefault();
         var signatureText = request.Headers[SignatureHeader].FirstOrDefault();
-        var configuredClientId = configuration["ExternalHomeAffairs:ClientId"];
-        var secretText = configuration["ExternalHomeAffairs:SharedSecretBase64"];
+        ExternalSystemClientCredentials? credentials = null;
+        if (!string.IsNullOrWhiteSpace(clientId))
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            credentials = await scope.ServiceProvider.GetRequiredService<ExternalSystemClientService>().FindCredentialsAsync(clientId);
+        }
 
-        if (string.IsNullOrWhiteSpace(configuredClientId) || string.IsNullOrWhiteSpace(secretText)
-            || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(timestampText)
-            || string.IsNullOrWhiteSpace(nonce) || string.IsNullOrWhiteSpace(signatureText)
-            || !FixedEquals(clientId, configuredClientId))
+        if (credentials is null || string.IsNullOrWhiteSpace(clientId)
+            || string.IsNullOrWhiteSpace(timestampText) || string.IsNullOrWhiteSpace(nonce)
+            || string.IsNullOrWhiteSpace(signatureText))
             return Reject(request, "missing_or_invalid_credentials");
 
         if (nonce.Length is < 16 or > 128 || nonce.Any(char.IsWhiteSpace) || nonce.Any(char.IsControl))
@@ -42,24 +45,13 @@ public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuratio
         if (Math.Abs(currentTimestamp - timestamp) > skewSeconds)
             return Reject(request, "timestamp_outside_allowed_window");
 
-        byte[] secret;
-        try
-        {
-            secret = Convert.FromBase64String(secretText);
-        }
-        catch (FormatException)
-        {
-            logger.LogError("External Home Affairs shared secret is not valid Base64 configuration.");
-            return false;
-        }
-
         var canonical = string.Join('\n',
             request.Method.ToUpperInvariant(),
             request.Path.Value ?? string.Empty,
             request.QueryString.Value ?? string.Empty,
             timestampText,
             nonce);
-        var expectedSignature = Hmac(secret, canonical);
+        var expectedSignature = Hmac(credentials.SharedSecret, canonical);
 
         byte[] suppliedSignature;
         try
@@ -82,14 +74,14 @@ public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuratio
                 return Reject(request, "replayed_nonce");
         }
 
-        return true;
+        return credentials;
     }
 
-    private bool Reject(HttpRequest request, string reason)
+    private ExternalSystemClientCredentials? Reject(HttpRequest request, string reason)
     {
         logger.LogWarning("External Home Affairs request rejected: {Reason}; trace {TraceId}; method {Method}; path {Path}",
             reason, request.HttpContext.TraceIdentifier, request.Method, request.Path);
-        return false;
+        return null;
     }
 
     private void PurgeExpiredNonces(long oldestAcceptedTimestamp)
@@ -105,14 +97,6 @@ public sealed class ExternalHomeAffairsAuthenticator(IConfiguration configuratio
     {
         using var hmac = new HMACSHA256(secret);
         return hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical));
-    }
-
-    private static bool FixedEquals(string left, string right)
-    {
-        var leftBytes = Encoding.UTF8.GetBytes(left);
-        var rightBytes = Encoding.UTF8.GetBytes(right);
-        return leftBytes.Length == rightBytes.Length
-            && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
     private static byte[] Base64UrlDecode(string value)

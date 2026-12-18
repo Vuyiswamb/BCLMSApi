@@ -119,6 +119,14 @@ public sealed class HanisVerificationService(HttpClient client, IConfiguration c
         return result.HanisTransactionId;
     }
 
+    internal static bool NamesMatch(HanisResult? result, string applicantName)
+    {
+        if (result is null || string.IsNullOrWhiteSpace(applicantName)) return false;
+        var supplied = NormalizeName(applicantName).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var returned = NormalizeName($"{result.Forenames} {result.Surname}").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return supplied.Intersect(returned, StringComparer.Ordinal).Any();
+    }
+
     // Name order, case, punctuation and spacing are ignored; all name tokens must match.
     private static string NormalizeName(string value) => string.Join(" ",
         Regex.Matches(value.Normalize().ToUpperInvariant(), @"[\p{L}\p{M}\p{N}]+")

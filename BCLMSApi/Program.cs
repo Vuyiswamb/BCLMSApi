@@ -20,6 +20,7 @@ builder.Services.Configure<FormOptions>(options =>
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ExternalHomeAffairsAuthenticator>();
+builder.Services.AddScoped<ExternalSystemClientService>();
 builder.Services.AddSingleton<IEmailDeliveryQueue, EmailDeliveryQueue>();
 builder.Services.AddHostedService(serviceProvider => (EmailDeliveryQueue)serviceProvider.GetRequiredService<IEmailDeliveryQueue>());
 builder.Services.AddScoped<Datalayer>();
@@ -44,6 +45,7 @@ builder.Services.AddScoped<IComplaintRepository, ComplaintRepository>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IFormalBusinessService, FormalBusinessService>();
 builder.Services.AddScoped<HomeAffairsLookupStore>();
+builder.Services.AddScoped<ExternalHomeAffairsAuditStore>();
 builder.Services.AddHttpClient<IHanisVerificationService, HanisVerificationService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);

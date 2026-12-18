@@ -10,7 +10,8 @@ namespace BCLMSApi.Services;
 public sealed class HomeAffairsLookupStore(Datalayer database, IHanisVerificationService hanis, IConfiguration configuration, IHostEnvironment environment)
 {
     public async Task<HanisVerificationService.HanisResult?> GetAsync(
-        InternalApplicationDetailResponse application, UserTokenPayload user, bool refresh, bool savedOnly)
+        InternalApplicationDetailResponse application, UserTokenPayload user, bool refresh, bool savedOnly,
+        int? externalSystemUserId = null)
     {
         // A session lock prevents concurrent requests on different API instances from duplicating a paid lookup.
         await using var command = database.CreateTextCommand("""
@@ -91,14 +92,15 @@ public sealed class HomeAffairsLookupStore(Datalayer database, IHanisVerificatio
                 UPDATE dbo.HomeAffairsIdentityLookups
                 SET IdNumber=@IdNumber, ApplicantName=@ApplicantName, SourceEnvironment=@Source,
                     IdentityJson=@Json, PhotoJpeg=@Photo, HanisTransactionId=@TransactionId,
-                    LookedUpAtUtc=@LookedUp, ExpiresAtUtc=@Expires, LookedUpByUserId=@UserId
+                    LookedUpAtUtc=@LookedUp, ExpiresAtUtc=@Expires, LookedUpByUserId=@UserId,
+                    LookedUpByExternalSystemUserId=@ExternalSystemUserId
                 WHERE ApplicationId=@ApplicationId;
                 IF @@ROWCOUNT=0
                     INSERT dbo.HomeAffairsIdentityLookups
                     (ApplicationId,IdNumber,ApplicantName,SourceEnvironment,IdentityJson,PhotoJpeg,
-                     HanisTransactionId,LookedUpAtUtc,ExpiresAtUtc,LookedUpByUserId)
+                     HanisTransactionId,LookedUpAtUtc,ExpiresAtUtc,LookedUpByUserId,LookedUpByExternalSystemUserId)
                     VALUES (@ApplicationId,@IdNumber,@ApplicantName,@Source,@Json,@Photo,
-                            @TransactionId,@LookedUp,@Expires,@UserId);
+                            @TransactionId,@LookedUp,@Expires,@UserId,@ExternalSystemUserId);
                 COMMIT;
                 """;
             BindIdentity(command, application, source);
@@ -108,7 +110,8 @@ public sealed class HomeAffairsLookupStore(Datalayer database, IHanisVerificatio
                 result.HanisTransactionId is { Length: <= 120 } reference ? reference : DBNull.Value;
             command.Parameters.Add("@LookedUp", SqlDbType.DateTime2).Value = result.LookedUpAtUtc;
             command.Parameters.Add("@Expires", SqlDbType.DateTime2).Value = result.ExpiresAtUtc;
-            command.Parameters.Add("@UserId", SqlDbType.Int).Value = user.UserId;
+            command.Parameters.Add("@UserId", SqlDbType.Int).Value = externalSystemUserId.HasValue ? DBNull.Value : user.UserId;
+            command.Parameters.Add("@ExternalSystemUserId", SqlDbType.Int).Value = externalSystemUserId.HasValue ? externalSystemUserId.Value : DBNull.Value;
             await command.ExecuteNonQueryAsync();
             return result;
         }

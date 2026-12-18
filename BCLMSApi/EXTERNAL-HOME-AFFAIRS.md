@@ -2,13 +2,15 @@
 
 The external integration uses HMAC-SHA256 request signing. It must use HTTPS in UAT and Production.
 
-Configure these values outside source control. For IIS/app-pool environment variables, use
-double underscores for nested configuration keys:
+Create the external system in the superuser-only Settings screen. This creates a dedicated
+external user record and an HMAC client. External users are not BCLMS login users.
+
+The shared secret is displayed only once after creation. Store it in the external system's
+secret store and send it through a secure channel.
+
+For the legacy app-pool configuration, use double underscores for nested configuration keys:
 
 ```text
-ExternalHomeAffairs__ClientId
-ExternalHomeAffairs__SharedSecretBase64
-ExternalHomeAffairs__AuditUserId
 ExternalHomeAffairs__ClockSkewSeconds
 ```
 
@@ -23,12 +25,7 @@ The API reads it through `IConfiguration`; no new connection-string setting is r
 Equivalent hierarchical configuration looks like this:
 
 ```json
-"ExternalHomeAffairs": {
-  "ClientId": "the-issued-client-id",
-  "SharedSecretBase64": "a-base64-encoded-32-byte-secret",
-  "AuditUserId": 123,
-  "ClockSkewSeconds": 300
-}
+"ExternalHomeAffairs": { "ClockSkewSeconds": 300 }
 ```
 
 The caller sends these headers on every request:
